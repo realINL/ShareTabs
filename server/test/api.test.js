@@ -18,7 +18,7 @@ test('api integration', { skip }, async (t) => {
   });
 
   const auth = { authorization: 'Bearer test-token' };
-  const writeHeaders = { ...auth, 'x-author': 'Вася' };
+  const writeHeaders = { ...auth, 'x-author': encodeURIComponent('Вася') };
 
   t.after(async () => {
     await pool.query("delete from listings where external_id like 'test-%'");
@@ -98,6 +98,62 @@ test('api integration', { skip }, async (t) => {
     assert.equal(res.json().items[0].external_id, 'test-1');
   });
 
+  await t.test('export filters by status and returns csv or json', async () => {
+    async function create(id, status, author = 'Вася') {
+      const res = await app.inject({
+        method: 'PUT',
+        url: '/api/listings/avito/' + id,
+        headers: { ...writeHeaders, 'x-author': encodeURIComponent(author) },
+        payload: {
+          url: 'https://www.avito.ru/items/' + id,
+          title: id,
+          status,
+          comment: null,
+          base_updated_at: null,
+        },
+      });
+      assert.equal(res.statusCode, 200);
+    }
+
+    await create('test-export-1', 'contacted', 'Илья');
+    await create('test-export-2', 'bought');
+    await create('test-export-3', 'contacted');
+
+    const csv = await app.inject({
+      method: 'GET',
+      url: '/api/listings/export?status=contacted&format=csv',
+      headers: auth,
+    });
+    assert.equal(csv.statusCode, 200);
+    assert.match(csv.headers['content-type'], /text\/csv/);
+    assert.equal(csv.headers['x-total-count'], '2');
+    assert.ok(csv.body.startsWith('\uFEFF'));
+    assert.match(csv.body, /"status_label"/);
+    assert.match(csv.body, /"Написали"/);
+    assert.match(csv.body, /test-export-1/);
+    assert.match(csv.body, /"Илья"/);
+    assert.match(csv.body, /test-export-3/);
+    assert.doesNotMatch(csv.body, /test-export-2/);
+
+    const json = await app.inject({
+      method: 'GET',
+      url: '/api/listings/export?status=bought&site=avito&format=json',
+      headers: auth,
+    });
+    assert.equal(json.statusCode, 200);
+    assert.equal(json.headers['x-total-count'], '1');
+    assert.equal(json.json().items.length, 1);
+    assert.equal(json.json().items[0].external_id, 'test-export-2');
+
+    const invalid = await app.inject({
+      method: 'GET',
+      url: '/api/listings/export?status=new',
+      headers: auth,
+    });
+    assert.equal(invalid.statusCode, 400);
+    assert.equal(invalid.json().error.code, 'validation_error');
+  });
+
   await t.test('stale base_updated_at produces 409 with current listing', async () => {
     const current = await app.inject({
       method: 'GET',
@@ -107,7 +163,7 @@ test('api integration', { skip }, async (t) => {
     const res = await app.inject({
       method: 'PUT',
       url: '/api/listings/avito/test-1',
-      headers: { ...writeHeaders, 'x-author': 'Петя' },
+      headers: { ...writeHeaders, 'x-author': encodeURIComponent('Петя') },
       payload: {
         url: 'https://www.avito.ru/items/test-1',
         title: 'Test listing',

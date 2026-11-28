@@ -23,6 +23,91 @@ async function init() {
 
   $('form').addEventListener('submit', onSave);
   $('test').addEventListener('click', onTest);
+  initExport();
+}
+
+function initExport() {
+  const container = $('exportStatuses');
+  for (const status of STStatuses.STATUSES) {
+    const label = document.createElement('label');
+    label.className = 'status-check';
+
+    const input = document.createElement('input');
+    input.type = 'checkbox';
+    input.value = status.value;
+    input.checked = true;
+
+    const dot = document.createElement('span');
+    dot.className = 'dot';
+    dot.style.background = status.color;
+
+    const text = document.createElement('span');
+    text.textContent = status.label;
+
+    label.append(input, dot, text);
+    container.append(label);
+  }
+
+  $('exportButton').addEventListener('click', onExport);
+}
+
+async function onExport() {
+  const statuses = [...$('exportStatuses').querySelectorAll('input:checked')].map(
+    (input) => input.value,
+  );
+  if (statuses.length === 0) {
+    setExportStatus('Выберите хотя бы один статус', 'err');
+    return;
+  }
+
+  const format = $('exportFormat').value === 'json' ? 'json' : 'csv';
+  const site = $('exportSite').value;
+  const button = $('exportButton');
+  button.disabled = true;
+  setExportStatus('Готовим файл…');
+
+  const result = await chrome.runtime
+    .sendMessage({ type: 'exportListings', statuses, site, format })
+    .catch((error) => ({
+      ok: false,
+      error: 'message_failed',
+      message: String((error && error.message) || error),
+    }));
+
+  button.disabled = false;
+
+  if (!result || !result.ok) {
+    const message = (result && (result.message || result.error)) || 'нет ответа';
+    setExportStatus('Ошибка: ' + message, 'err');
+    return;
+  }
+
+  const filename =
+    'sharetabs-' + new Date().toISOString().slice(0, 10) + '.' + format;
+  const blob = new Blob([result.content], {
+    type:
+      format === 'json'
+        ? 'application/json;charset=utf-8'
+        : 'text/csv;charset=utf-8',
+  });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+
+  const count =
+    typeof result.count === 'number' ? ' · объявлений: ' + result.count : '';
+  setExportStatus('Скачано: ' + filename + count, 'ok');
+}
+
+function setExportStatus(text, type) {
+  const element = $('exportStatus');
+  element.textContent = text || '';
+  element.className = 'status' + (type ? ' ' + type : '');
 }
 
 function normalizeBase(value) {

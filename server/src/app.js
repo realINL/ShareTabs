@@ -27,6 +27,7 @@ export async function buildApp({
     origin: '*',
     methods: ['GET', 'POST', 'PUT', 'OPTIONS'],
     allowedHeaders: ['Authorization', 'X-Author', 'Content-Type'],
+    exposedHeaders: ['X-Total-Count', 'Content-Disposition'],
     maxAge: 600,
   });
 

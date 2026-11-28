@@ -75,7 +75,13 @@ export function parseBaseUpdatedAt(value) {
 
 export function requireAuthor(value) {
   if (typeof value !== 'string') bad('X-Author header is required');
-  const author = value.trim();
+  let author = value.trim();
+  try {
+    author = decodeURIComponent(author);
+  } catch {
+    // plain ASCII names without percent-encoding are accepted as-is
+  }
+  author = author.trim();
   const length = [...author].length;
   if (length < 1 || length > 32) bad('X-Author must be 1..32 characters');
   return author;
@@ -99,4 +105,37 @@ export function parseLookupBody(body) {
     result.push({ site, externalId });
   }
   return result;
+}
+
+export function parseStatusFilter(value) {
+  if (value === undefined || value === null || value === '') return null;
+
+  const raw = Array.isArray(value) ? value : [value];
+  const values = raw
+    .flatMap((item) => String(item).split(','))
+    .map((item) => item.trim())
+    .filter(Boolean);
+
+  if (values.length === 0) return null;
+  for (const status of values) {
+    if (!STATUSES.includes(status)) {
+      bad('status filter must contain only: ' + STATUSES.join(', '));
+    }
+  }
+  return [...new Set(values)];
+}
+
+export function parseSiteFilter(value) {
+  if (value === undefined || value === null || value === '') return null;
+  if (Array.isArray(value)) {
+    if (value.length !== 1) bad('site filter must contain exactly one site');
+    value = value[0];
+  }
+  return parseSite(value);
+}
+
+export function parseExportFormat(value) {
+  if (value === undefined || value === null || value === '') return 'csv';
+  if (value !== 'csv' && value !== 'json') bad('format must be csv or json');
+  return value;
 }

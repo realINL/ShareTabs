@@ -95,6 +95,8 @@ async function handleMessage(message) {
     }
     case 'testConnection':
       return testConnection(message.settings);
+    case 'exportListings':
+      return exportListings(message);
     case 'flush':
       await processQueue();
       return { ok: true, queued: (await getQueue()).length };
@@ -239,7 +241,7 @@ async function apiRequest(path, options = {}) {
 
   const base = String(settings.apiBaseUrl).replace(/\/+$/, '');
   const headers = { Authorization: 'Bearer ' + settings.token };
-  if (options.author) headers['X-Author'] = options.author;
+  if (options.author) headers['X-Author'] = encodeURIComponent(options.author);
   if (options.body !== undefined) headers['Content-Type'] = 'application/json';
 
   const target = new URL(base + '/api' + path);
@@ -262,13 +264,12 @@ async function apiRequest(path, options = {}) {
   }
 
   let data = null;
-  try {
-    data = await response.json();
-  } catch {
-    data = null;
-  }
-
   if (!response.ok) {
+    try {
+      data = await response.json();
+    } catch {
+      data = null;
+    }
     const error = (data && data.error) || {};
     throw new ApiError(response.status, {
       code: error.code || 'http_' + response.status,
@@ -277,6 +278,20 @@ async function apiRequest(path, options = {}) {
     });
   }
 
+  if (options.raw) {
+    const countHeader = response.headers.get('x-total-count');
+    return {
+      text: await response.text(),
+      contentType: response.headers.get('content-type') || '',
+      count: countHeader === null ? null : Number(countHeader),
+    };
+  }
+
+  try {
+    data = await response.json();
+  } catch {
+    data = null;
+  }
   return data;
 }
 
@@ -601,8 +616,44 @@ async function flushPut(operation, settings) {
   await putCache(listing);
 }
 
-async function testConnection(override) {
-  const settings = override && override.apiBaseUrl
+async function exportListings(message) {
+  const settings = await getSettings();
+  if (!isConfigured(settings)) {
+    return { ok: false, error: 'not_configured', message: 'Расширение не настроено' };
+  }
+
+  const params = new URLSearchParams();
+  const statuses = Array.isArray(message.statuses)
+    ? message.statuses.filter((status) => typeof status === 'string' && status)
+    : [];
+  if (statuses.length > 0) params.set('status', statuses.join(','));
+  if (message.site) params.set('site', message.site);
+  const format = message.format === 'json' ? 'json' : 'csv';
+  params.set('format', format);
+
+  try {
+    const data = await apiRequest('/listings/export?' + params.toString(), {
+      settings,
+      raw: true,
+    });
+    const content =
+      format === 'csv' && !data.text.startsWith('\uFEFF')
+        ? '\uFEFF' + data.text
+        : data.text;
+    return {
+      ok: true,
+      format,
+      content,
+      contentType: data.contentType,
+      count: Number.isFinite(data.count) ? data.count : null,
+    };
+  } catch (error) {
+    if (!(error instanceof ApiError)) throw error;
+    return { ok: false, error: error.code, message: error.message };
+  }
+}
+
+async function testConnection(override) {  const settings = override && override.apiBaseUrl
     ? {
         apiBaseUrl: String(override.apiBaseUrl).replace(/\/+$/, ''),
         token: override.token,

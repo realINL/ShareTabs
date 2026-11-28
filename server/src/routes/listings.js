@@ -1,11 +1,15 @@
 import { ApiError } from '../errors.js';
+import { listingsToCsv } from '../csv.js';
 import {
   parseBaseUpdatedAt,
   parseComment,
+  parseExportFormat,
   parseExternalId,
   parseLookupBody,
   parseSite,
+  parseSiteFilter,
   parseStatus,
+  parseStatusFilter,
   parseTitle,
   parseUrl,
   requireAuthor,
@@ -23,6 +27,43 @@ async function findListing(pool, site, externalId) {
 }
 
 export async function listingRoutes(app, { pool }) {
+  app.get('/listings/export', async (request, reply) => {
+    const statuses = parseStatusFilter(request.query.status);
+    const site = parseSiteFilter(request.query.site);
+    const format = parseExportFormat(request.query.format);
+
+    const where = [];
+    const params = [];
+    if (statuses) {
+      params.push(statuses);
+      where.push(`status = any($${params.length})`);
+    }
+    if (site) {
+      params.push(site);
+      where.push(`site = $${params.length}`);
+    }
+
+    const sql =
+      `select ${COLUMNS} from listings` +
+      (where.length ? ' where ' + where.join(' and ') : '') +
+      ' order by updated_at desc';
+
+    const { rows } = await pool.query(sql, params);
+    reply.header('X-Total-Count', String(rows.length));
+
+    if (format === 'json') {
+      return { items: rows };
+    }
+
+    const today = new Date().toISOString().slice(0, 10);
+    reply.type('text/csv; charset=utf-8');
+    reply.header(
+      'Content-Disposition',
+      `attachment; filename="sharetabs-${today}.csv"`,
+    );
+    return '\uFEFF' + listingsToCsv(rows);
+  });
+
   app.post('/listings/lookup', async (request) => {
     const items = parseLookupBody(request.body);
     if (items.length === 0) return { items: [] };

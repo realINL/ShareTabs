@@ -4,10 +4,13 @@ import test from 'node:test';
 import {
   parseBaseUpdatedAt,
   parseComment,
+  parseExportFormat,
   parseExternalId,
   parseLookupBody,
   parseSite,
+  parseSiteFilter,
   parseStatus,
+  parseStatusFilter,
   parseTitle,
   parseUrl,
   requireAuthor,
@@ -76,4 +79,26 @@ test('parseLookupBody dedupes and limits', () => {
   assert.throws(() =>
     parseLookupBody({ items: Array.from({ length: 201 }, (_, i) => ({ site: 'avito', external_id: String(i) })) }),
   );
+});
+
+test('parseStatusFilter supports comma lists, arrays and empty meaning all', () => {
+  assert.equal(parseStatusFilter(undefined), null);
+  assert.equal(parseStatusFilter(''), null);
+  assert.deepEqual(parseStatusFilter('interesting,contacted'), ['interesting', 'contacted']);
+  assert.deepEqual(parseStatusFilter(['interesting', 'rejected,seen']), [
+    'interesting',
+    'rejected',
+    'seen',
+  ]);
+  assert.deepEqual(parseStatusFilter('seen,seen'), ['seen']);
+  assert.throws(() => parseStatusFilter('new'));
+});
+
+test('parseSiteFilter and parseExportFormat validate', () => {
+  assert.equal(parseSiteFilter(undefined), null);
+  assert.equal(parseSiteFilter('avito'), 'avito');
+  assert.throws(() => parseSiteFilter('yula'));
+  assert.equal(parseExportFormat(undefined), 'csv');
+  assert.equal(parseExportFormat('json'), 'json');
+  assert.throws(() => parseExportFormat('xlsx'));
 });

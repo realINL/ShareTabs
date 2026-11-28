@@ -52,7 +52,41 @@
       </p>
     </main>
 
+    <section class="card export-card">
+      <h2>Экспорт</h2>
+      <p class="muted">
+        Выгрузка сохранённых объявлений из базы. «Новое» в базе не хранится и не выгружается.
+        Используются сохранённые настройки — сначала нажмите «Сохранить».
+      </p>
+
+      <div id="exportStatuses" class="statuses"></div>
+
+      <div class="export-row">
+        <label>
+          <span>Сайт</span>
+          <select id="exportSite">
+            <option value="">Все</option>
+            <option value="avito">Авито</option>
+            <option value="cian">Циан</option>
+          </select>
+        </label>
+
+        <label>
+          <span>Формат</span>
+          <select id="exportFormat">
+            <option value="csv">CSV</option>
+            <option value="json">JSON</option>
+          </select>
+        </label>
+
+        <button type="button" id="exportButton">Скачать</button>
+      </div>
+
+      <div id="exportStatus" class="status" role="status" aria-live="polite"></div>
+    </section>
+
     <script src="../lib/net.js"></script>
+    <script src="../lib/statuses.js"></script>
     <script src="options.js"></script>
   </body>
 </html>
