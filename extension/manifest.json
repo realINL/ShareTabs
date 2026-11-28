@@ -1,0 +1,46 @@
+{
+  "manifest_version": 3,
+  "name": "ShareTabs — статус объявлений",
+  "version": "0.1.1",
+  "description": "Общий статус объявлений на Авито и Циан для небольшой группы.",
+  "minimum_chrome_version": "110",
+  "permissions": [
+    "storage",
+    "alarms"
+  ],
+  "host_permissions": [
+    "https://avito.ru/*",
+    "https://*.avito.ru/*",
+    "https://cian.ru/*",
+    "https://*.cian.ru/*"
+  ],
+  "optional_host_permissions": [
+    "https://*/*",
+    "http://*/*"
+  ],
+  "background": {
+    "service_worker": "src/background.js"
+  },
+  "action": {
+    "default_title": "ShareTabs — настройки"
+  },
+  "options_page": "src/options/options.html",
+  "content_scripts": [
+    {
+      "matches": [
+        "https://avito.ru/*",
+        "https://*.avito.ru/*",
+        "https://cian.ru/*",
+        "https://*.cian.ru/*"
+      ],
+      "js": [
+        "src/lib/statuses.js",
+        "src/lib/parse.js",
+        "src/content/adapters.js",
+        "src/content/ui.js",
+        "src/content/content.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ]
+}

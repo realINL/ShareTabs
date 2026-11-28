@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>ShareTabs — настройки</title>
+    <link rel="stylesheet" href="options.css" />
+  </head>
+  <body>
+    <main class="card">
+      <h1>ShareTabs</h1>
+      <p class="muted">Общий статус объявлений для небольшой группы.</p>
+
+      <form id="form" novalidate>
+        <label>
+          <span>Никнейм</span>
+          <input id="nickname" maxlength="32" autocomplete="off" placeholder="Вася" />
+        </label>
+
+        <label>
+          <span>URL сервера</span>
+          <input
+            id="apiBaseUrl"
+            autocomplete="off"
+            spellcheck="false"
+            placeholder="https://sharetabs.example.com"
+          />
+        </label>
+
+        <label>
+          <span>Токен</span>
+          <input id="token" type="password" autocomplete="off" spellcheck="false" />
+        </label>
+
+        <label class="checkbox">
+          <input id="showNewBadge" type="checkbox" />
+          <span>Показывать бейдж «Новое» на неразобранных объявлениях</span>
+        </label>
+
+        <div class="actions">
+          <button type="submit" class="primary">Сохранить</button>
+          <button type="button" id="test">Проверить связь</button>
+        </div>
+
+        <div id="status" class="status" role="status" aria-live="polite"></div>
+      </form>
+
+      <p class="hint">
+        URL и токен выдаёт администратор сервера. Все участники используют один общий токен.
+        Для локального сервера Chrome может запросить доступ к локальной сети — разрешите его
+        при проверке связи.
+      </p>
+    </main>
+
+    <script src="../lib/net.js"></script>
+    <script src="options.js"></script>
+  </body>
+</html>

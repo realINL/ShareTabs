@@ -1,0 +1,15 @@
+{
+  "name": "sharetabs",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Shared listing statuses for Avito and Cian",
+  "scripts": {
+    "test:extension": "node --test extension/test/*.test.js",
+    "test:server": "npm --prefix server test",
+    "install:server": "npm --prefix server install",
+    "test": "npm run test:extension && npm --prefix server test"
+  },
+  "devDependencies": {
+    "jsdom": "^29.1.1"
+  }
+}
