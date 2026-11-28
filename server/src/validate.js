@@ -99,10 +99,11 @@ export function parseLookupBody(body) {
     if (!item || typeof item !== 'object') bad('each item must be an object');
     const site = parseSite(item.site);
     const externalId = parseExternalId(item.external_id);
+    const url = item.url ? parseUrl(item.url, false) : null;
     const key = site + ':' + externalId;
     if (seen.has(key)) continue;
     seen.add(key);
-    result.push({ site, externalId });
+    result.push({ site, externalId, url });
   }
   return result;
 }

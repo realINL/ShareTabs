@@ -20,12 +20,17 @@ test('parseAvitoId supports tail, items and numeric segment', () => {
   );
   assert.equal(P.parseAvitoId('/items/2891234567'), '2891234567');
   assert.equal(P.parseAvitoId('/moskva/some-page/2891234567/'), '2891234567');
+  assert.equal(
+    P.parseAvitoId('/moskva/telefony/iphone_2891234567/photo/1'),
+    '2891234567',
+  );
   assert.equal(P.parseAvitoId('/moskva/telefony/'), null);
 });
 
 test('parseCianId takes the trailing numeric segment', () => {
   assert.equal(P.parseCianId('/rent/flat/291234567/'), '291234567');
   assert.equal(P.parseCianId('/sale/flat/291234567'), '291234567');
+  assert.equal(P.parseCianId('/rent/flat/291234567/photo/1'), '291234567');
   assert.equal(P.parseCianId('/rent/flat/moskva/'), null);
 });
 

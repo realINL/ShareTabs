@@ -36,6 +36,7 @@ const CACHE = {
 };
 
 const messages = [];
+let card2Record = null;
 
 global.chrome = {
   runtime: {
@@ -60,7 +61,12 @@ global.chrome = {
         const records = {};
         for (const key of message.keys) {
           const id = key.site + ':' + key.externalId;
-          records[id] = id === 'avito:2891234567' ? RECORD : null;
+          records[id] =
+            id === 'avito:2891234567'
+              ? RECORD
+              : id === 'avito:2891234568'
+                ? card2Record
+                : null;
         }
         return { ok: true, records, queued: 0 };
       }
@@ -68,10 +74,14 @@ global.chrome = {
         return {
           ok: true,
           listing: {
-            ...RECORD,
+            site: message.item.site,
+            external_id: message.item.externalId,
+            url: message.item.url,
+            title: message.item.title,
             status: message.status,
             comment: message.comment,
             author: 'Вася',
+            created_at: RECORD.created_at,
             updated_at: new Date().toISOString(),
           },
         };
@@ -116,6 +126,29 @@ test('search page paints cached and new badges and filters cards', async () => {
 
   assert.ok(messages.some((message) => message.type === 'lookup'));
 
+  const barHost = [...document.querySelectorAll('[data-sharetabs-ui]')].find(
+    (host) => host.shadowRoot && host.shadowRoot.querySelector('.st-bar'),
+  );
+  assert.ok(barHost);
+
+  card2Record = {
+    site: 'avito',
+    external_id: 'canonical-2',
+    url: 'https://www.avito.ru/moskva/x_2891234568',
+    title: 'Pixel 7',
+    status: 'rejected',
+    comment: null,
+    author: 'Петя',
+    created_at: RECORD.created_at,
+    updated_at: '2026-11-28T11:10:00.000Z',
+  };
+  const refreshButton = [...barHost.shadowRoot.querySelectorAll('button')].find(
+    (button) => button.textContent === 'Обновить',
+  );
+  refreshButton.click();
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  assert.equal(badgeButton(card2).textContent, 'Отказ');
+
   badgeButton(card1).dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }));
   await new Promise((resolve) => setTimeout(resolve, 20));
 
@@ -140,18 +173,34 @@ test('search page paints cached and new badges and filters cards', async () => {
   assert.ok(saveMessage);
   assert.equal(saveMessage.item.element, undefined);
 
-  const barHost = [...document.querySelectorAll('[data-sharetabs-ui]')].find(
-    (host) => host.shadowRoot && host.shadowRoot.querySelector('.st-bar'),
-  );
-  assert.ok(barHost);
+  badgeButton(card2).dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true }));
+  await new Promise((resolve) => setTimeout(resolve, 20));
 
-  const newChip = [...barHost.shadowRoot.querySelectorAll('.st-chip')].find((chip) =>
-    chip.textContent.includes('Новое'),
+  const card2PopoverHost = [...document.querySelectorAll('[data-sharetabs-ui]')].find(
+    (host) => host.shadowRoot && host.shadowRoot.querySelector('.st-popover'),
   );
-  newChip.click();
+  assert.ok(card2PopoverHost);
+  const card2Root = card2PopoverHost.shadowRoot;
+  const interesting = [...card2Root.querySelectorAll('.st-status')].find(
+    (button) => button.textContent === 'Интересно',
+  );
+  interesting.click();
+  [...card2Root.querySelectorAll('button')]
+    .find((button) => button.textContent === 'Сохранить')
+    .click();
+  await new Promise((resolve) => setTimeout(resolve, 30));
+
+  const card2SaveMessage = messages.filter((message) => message.type === 'save').pop();
+  assert.equal(card2SaveMessage.item.externalId, 'canonical-2');
+  assert.equal(badgeButton(card2).textContent, 'Интересно');
+
+  const interestingChip = [...barHost.shadowRoot.querySelectorAll('.st-chip')].find(
+    (chip) => chip.textContent.trim() === 'Интересно',
+  );
+  interestingChip.click();
   assert.equal(card2.style.display, 'none');
   assert.notEqual(card1.style.display, 'none');
 
-  newChip.click();
+  interestingChip.click();
   assert.equal(card2.style.display, '');
 });

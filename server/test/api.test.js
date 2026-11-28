@@ -98,6 +98,72 @@ test('api integration', { skip }, async (t) => {
     assert.equal(res.json().items[0].external_id, 'test-1');
   });
 
+  await t.test('lookup, seen and create fall back to url when external_id differs', async () => {
+    const url = 'https://www.avito.ru/items/test-url-1';
+
+    const created = await app.inject({
+      method: 'PUT',
+      url: '/api/listings/avito/test-url-1',
+      headers: writeHeaders,
+      payload: {
+        url,
+        title: 'URL fallback',
+        status: 'seen',
+        comment: null,
+        base_updated_at: null,
+      },
+    });
+    assert.equal(created.statusCode, 200);
+
+    const lookup = await app.inject({
+      method: 'POST',
+      url: '/api/listings/lookup',
+      headers: auth,
+      payload: {
+        items: [
+          {
+            site: 'avito',
+            external_id: 'test-url-other',
+            url,
+          },
+        ],
+      },
+    });
+    assert.equal(lookup.statusCode, 200);
+    assert.equal(lookup.json().items.length, 1);
+    assert.equal(lookup.json().items[0].external_id, 'test-url-1');
+
+    const seen = await app.inject({
+      method: 'POST',
+      url: '/api/listings/seen',
+      headers: writeHeaders,
+      payload: {
+        site: 'avito',
+        external_id: 'test-url-other',
+        url,
+        title: 'URL fallback',
+      },
+    });
+    assert.equal(seen.statusCode, 200);
+    assert.equal(seen.json().created, false);
+    assert.equal(seen.json().listing.external_id, 'test-url-1');
+
+    const conflict = await app.inject({
+      method: 'PUT',
+      url: '/api/listings/avito/test-url-other',
+      headers: writeHeaders,
+      payload: {
+        url,
+        title: 'URL fallback',
+        status: 'contacted',
+        comment: null,
+        base_updated_at: null,
+      },
+    });
+    assert.equal(conflict.statusCode, 409);
+    assert.equal(conflict.json().listing.external_id, 'test-url-1');
+  });
+
   await t.test('export filters by status and returns csv or json', async () => {
     async function create(id, status, author = 'Вася') {
       const res = await app.inject({

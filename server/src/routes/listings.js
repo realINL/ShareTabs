@@ -69,15 +69,29 @@ export async function listingRoutes(app, { pool }) {
     if (items.length === 0) return { items: [] };
 
     const params = [];
-    const tuples = [];
+    const keyTuples = [];
+    const urlTuples = [];
+
     for (const item of items) {
       params.push(item.site, item.externalId);
       const n = params.length;
-      tuples.push(`($${n - 1}, $${n})`);
+      keyTuples.push(`($${n - 1}, $${n})`);
+    }
+
+    for (const item of items) {
+      if (!item.url) continue;
+      params.push(item.site, item.url);
+      const n = params.length;
+      urlTuples.push(`($${n - 1}, $${n})`);
+    }
+
+    let where = `(site, external_id) in (${keyTuples.join(', ')})`;
+    if (urlTuples.length > 0) {
+      where += ` or (site, url) in (${urlTuples.join(', ')})`;
     }
 
     const { rows } = await pool.query(
-      `select ${COLUMNS} from listings where (site, external_id) in (${tuples.join(', ')})`,
+      `select ${COLUMNS} from listings where ${where}`,
       params,
     );
 
@@ -100,6 +114,16 @@ export async function listingRoutes(app, { pool }) {
     const url = parseUrl(body.url, true);
     const title = parseTitle(body.title);
 
+    const existing = await pool.query(
+      `select ${COLUMNS} from listings
+       where site = $1 and (external_id = $2 or url = $3)
+       limit 1`,
+      [site, externalId, url],
+    );
+    if (existing.rows[0]) {
+      return { created: false, listing: existing.rows[0] };
+    }
+
     const inserted = await pool.query(
       `insert into listings (site, external_id, url, title, status, author)
        values ($1, $2, $3, $4, 'seen', $5)
@@ -112,9 +136,9 @@ export async function listingRoutes(app, { pool }) {
       return { created: true, listing: inserted.rows[0] };
     }
 
-    const existing = await findListing(pool, site, externalId);
-    if (!existing) throw new ApiError(500, 'internal', 'Listing vanished during insert');
-    return { created: false, listing: existing };
+    const conflict = await findListing(pool, site, externalId);
+    if (!conflict) throw new ApiError(500, 'internal', 'Listing vanished during insert');
+    return { created: false, listing: conflict };
   });
 
   app.put('/listings/:site/:external_id', async (request) => {
@@ -134,6 +158,18 @@ export async function listingRoutes(app, { pool }) {
     const base = parseBaseUpdatedAt(body.base_updated_at);
 
     if (base === null) {
+      const existing = await pool.query(
+        `select ${COLUMNS} from listings
+         where site = $1 and (external_id = $2 or url = $3)
+         limit 1`,
+        [site, externalId, url],
+      );
+      if (existing.rows[0]) {
+        throw new ApiError(409, 'conflict', 'Listing already exists', {
+          listing: existing.rows[0],
+        });
+      }
+
       const inserted = await pool.query(
         `insert into listings (site, external_id, url, title, status, comment, author)
          values ($1, $2, $3, $4, $5, $6, $7)
@@ -143,9 +179,9 @@ export async function listingRoutes(app, { pool }) {
       );
       if (inserted.rows[0]) return inserted.rows[0];
 
-      const existing = await findListing(pool, site, externalId);
-      if (!existing) throw new ApiError(500, 'internal', 'Listing vanished during insert');
-      throw new ApiError(409, 'conflict', 'Listing already exists', { listing: existing });
+      const conflict = await findListing(pool, site, externalId);
+      if (!conflict) throw new ApiError(500, 'internal', 'Listing vanished during insert');
+      throw new ApiError(409, 'conflict', 'Listing already exists', { listing: conflict });
     }
 
     const updated = await pool.query(

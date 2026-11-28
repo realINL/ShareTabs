@@ -39,7 +39,15 @@
     return STParse.listingKey(info.site, info.externalId);
   }
 
-  function toItem(info) {
+  function toItem(info, record) {
+    if (record && record.site && record.external_id) {
+      return {
+        site: record.site,
+        externalId: record.external_id,
+        url: record.url || info.url,
+        title: record.title || info.title || null,
+      };
+    }
     return {
       site: info.site,
       externalId: info.externalId,
@@ -263,10 +271,10 @@
   function makeOptimistic(info, status, comment, previous) {
     const now = new Date().toISOString();
     return {
-      site: info.site,
-      external_id: info.externalId,
-      url: info.url,
-      title: info.title || null,
+      site: (previous && previous.site) || info.site,
+      external_id: (previous && previous.external_id) || info.externalId,
+      url: (previous && previous.url) || info.url,
+      title: (previous && previous.title) || info.title || null,
       status,
       comment: comment || null,
       author: (state.settings && state.settings.nickname) || '',
@@ -287,8 +295,9 @@
     const rect = host.getBoundingClientRect();
 
     STUI.openPopover(rect, record, async ({ status, comment }) => {
-      const baseUpdatedAt = record ? record.updated_at : null;
-      state.records.set(key, makeOptimistic(info, status, comment, record));
+      const previous = state.records.get(key) || null;
+      const baseUpdatedAt = previous ? previous.updated_at : null;
+      state.records.set(key, makeOptimistic(info, status, comment, previous));
       state.checked.add(key);
       markRecent(key);
       renderCard(key);
@@ -296,7 +305,7 @@
 
       const result = await send({
         type: 'save',
-        item: toItem(info),
+        item: toItem(info, previous),
         status,
         comment,
         baseUpdatedAt,
@@ -328,7 +337,7 @@
         return { queued: true };
       }
 
-      if (record) state.records.set(key, record);
+      if (previous) state.records.set(key, previous);
       else state.records.delete(key);
       renderCard(key);
       applyFilters();
@@ -337,7 +346,6 @@
       };
     });
   }
-
   async function initDetail() {
     const info = STAdapters.getDetail(site);
     if (!info) return;
@@ -368,7 +376,10 @@
     state.seenSent.add(key);
     markRecent(key);
 
-    const result = await send({ type: 'seen', item: toItem(info) }).catch(() => ({
+    const result = await send({
+      type: 'seen',
+      item: toItem(info, state.records.get(key) || null),
+    }).catch(() => ({
       ok: false,
       queued: true,
     }));
@@ -394,7 +405,7 @@
 
     const result = await send({
       type: 'save',
-      item: toItem(info),
+      item: toItem(info, record),
       status,
       comment,
       baseUpdatedAt,
@@ -451,6 +462,7 @@
       unique.set(keyOf(entry.info), {
         site: entry.info.site,
         externalId: entry.info.externalId,
+        url: entry.info.url || null,
       });
     }
 

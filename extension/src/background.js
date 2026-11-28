@@ -314,7 +314,11 @@ async function lookup(keys) {
   const unique = new Map();
   for (const key of keys) {
     if (!key || typeof key.site !== 'string' || typeof key.externalId !== 'string') continue;
-    unique.set(cacheKey(key.site, key.externalId), key);
+    unique.set(cacheKey(key.site, key.externalId), {
+      site: key.site,
+      externalId: key.externalId,
+      url: typeof key.url === 'string' ? key.url : null,
+    });
   }
 
   const records = {};
@@ -331,19 +335,35 @@ async function lookup(keys) {
           items: batch.map((item) => ({
             site: item.site,
             external_id: item.externalId,
+            url: item.url || null,
           })),
         },
       });
 
-      const found = new Map();
+      const foundByKey = new Map();
+      const foundByUrl = new Map();
       for (const listing of data.items || []) {
-        found.set(cacheKey(listing.site, listing.external_id), listing);
+        foundByKey.set(cacheKey(listing.site, listing.external_id), listing);
+        if (listing.url) {
+          foundByUrl.set(cacheKey(listing.site, listing.url), listing);
+        }
       }
 
       for (const item of batch) {
         const key = cacheKey(item.site, item.externalId);
-        const listing = found.get(key) || null;
+        const listing =
+          foundByKey.get(key) ||
+          (item.url ? foundByUrl.get(cacheKey(item.site, item.url)) : null) ||
+          null;
+
         records[key] = listing;
+
+        if (listing) {
+          cache[cacheKey(listing.site, listing.external_id)] = {
+            listing,
+            at: Date.now(),
+          };
+        }
         cache[key] = { listing, at: Date.now() };
         cacheChanged = true;
       }
@@ -585,30 +605,42 @@ async function processQueueInner() {
 }
 
 async function flushPut(operation, settings) {
-  const item = operation.item;
-  const path =
-    '/listings/' + encodeURIComponent(item.site) + '/' + encodeURIComponent(item.externalId);
+  let item = operation.item;
 
   const request = (baseUpdatedAt) =>
-    apiRequest(path, {
-      method: 'PUT',
-      settings,
-      author: settings.nickname,
-      body: {
-        url: item.url,
-        title: item.title || null,
-        status: operation.status,
-        comment: operation.comment || null,
-        base_updated_at: baseUpdatedAt,
+    apiRequest(
+      '/listings/' + encodeURIComponent(item.site) + '/' + encodeURIComponent(item.externalId),
+      {
+        method: 'PUT',
+        settings,
+        author: settings.nickname,
+        body: {
+          url: item.url,
+          title: item.title || null,
+          status: operation.status,
+          comment: operation.comment || null,
+          base_updated_at: baseUpdatedAt,
+        },
       },
-    });
+    );
 
   let listing;
   try {
     listing = await request(operation.baseUpdatedAt || null);
   } catch (error) {
-    if (error instanceof ApiError && error.status === 404 && operation.baseUpdatedAt) {
+    if (!(error instanceof ApiError)) throw error;
+
+    if (error.status === 404 && operation.baseUpdatedAt) {
       listing = await request(null);
+    } else if (error.status === 409 && error.listing) {
+      await putCache(error.listing);
+      item = {
+        site: error.listing.site,
+        externalId: error.listing.external_id,
+        url: error.listing.url,
+        title: error.listing.title,
+      };
+      listing = await request(error.listing.updated_at);
     } else {
       throw error;
     }

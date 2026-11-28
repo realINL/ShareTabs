@@ -73,9 +73,27 @@ test('parseLookupBody dedupes and limits', () => {
     ],
   });
   assert.deepEqual(items, [
-    { site: 'avito', externalId: '1' },
-    { site: 'cian', externalId: '2' },
+    { site: 'avito', externalId: '1', url: null },
+    { site: 'cian', externalId: '2', url: null },
   ]);
+  assert.deepEqual(
+    parseLookupBody({
+      items: [
+        {
+          site: 'avito',
+          external_id: '3',
+          url: 'https://www.avito.ru/items/3',
+        },
+      ],
+    }),
+    [
+      {
+        site: 'avito',
+        externalId: '3',
+        url: 'https://www.avito.ru/items/3',
+      },
+    ],
+  );
   assert.throws(() =>
     parseLookupBody({ items: Array.from({ length: 201 }, (_, i) => ({ site: 'avito', external_id: String(i) })) }),
   );

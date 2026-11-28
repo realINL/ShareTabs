@@ -3,8 +3,25 @@
 
   const TRACKING_EXACT = new Set(['yclid', 'fbclid', 'gclid', 'from', 'ref', 'referrer']);
   const AVITO_TAIL = /_(\d{5,})\/?$/;
+  const AVITO_ANY = /_(\d{5,})(?:\/|$)/g;
   const AVITO_ITEMS = /\/items\/(\d{5,})(?:\/|$)/;
-  const CIAN_LAST_NUM = /\/(\d{5,})\/?$/;
+  const NUM5_GLOBAL = /\d{5,}/g;
+
+  function lastNumericRun(value) {
+    NUM5_GLOBAL.lastIndex = 0;
+    let match;
+    let last = null;
+    while ((match = NUM5_GLOBAL.exec(value))) last = match[0];
+    return last;
+  }
+
+  function lastAvitoSegmentId(pathname) {
+    AVITO_ANY.lastIndex = 0;
+    let match;
+    let last = null;
+    while ((match = AVITO_ANY.exec(pathname))) last = match[1];
+    return last;
+  }
 
   function stripWww(hostname) {
     return String(hostname).toLowerCase().replace(/^www\./, '');
@@ -30,14 +47,14 @@
     const items = AVITO_ITEMS.exec(pathname);
     if (items) return items[1];
 
-    const segments = pathname.split('/').filter(Boolean);
-    const last = segments[segments.length - 1] || '';
-    return /^\d{5,}$/.test(last) ? last : null;
+    const segmentId = lastAvitoSegmentId(pathname);
+    if (segmentId) return segmentId;
+
+    return lastNumericRun(pathname);
   }
 
   function parseCianId(pathname) {
-    const match = CIAN_LAST_NUM.exec(pathname);
-    return match ? match[1] : null;
+    return lastNumericRun(pathname);
   }
 
   function canonicalizeUrl(raw) {
@@ -80,7 +97,9 @@
       return AVITO_TAIL.test(pathname) || AVITO_ITEMS.test(pathname);
     }
     if (site === 'cian') {
-      return CIAN_LAST_NUM.test(pathname);
+      const segments = pathname.split('/').filter(Boolean);
+      const last = segments[segments.length - 1] || '';
+      return /^\d{5,}$/.test(last);
     }
     return false;
   }
