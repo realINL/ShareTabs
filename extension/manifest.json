@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "ShareTabs — статус объявлений",
-  "version": "0.1.1",
+  "version": "0.1.4",
   "description": "Общий статус объявлений на Авито и Циан для небольшой группы.",
   "minimum_chrome_version": "110",
   "permissions": [

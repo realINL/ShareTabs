@@ -19,6 +19,7 @@ async function init() {
   $('apiBaseUrl').value = settings.apiBaseUrl;
   $('token').value = settings.token;
   $('showNewBadge').checked = settings.showNewBadge !== false;
+  $('version').textContent = chrome.runtime.getManifest().version;
 
   $('form').addEventListener('submit', onSave);
   $('test').addEventListener('click', onTest);
@@ -128,14 +129,32 @@ async function onTest() {
     pageError = directError;
   }
 
-  const result = await chrome.runtime
-    .sendMessage({ type: 'testConnection', settings })
-    .catch(() => null);
+  const ping = await workerPing();
+  if (!ping || !ping.ok) {
+    const reason =
+      (ping && (ping.message || ping.error)) || 'нет ответа от service worker';
+    setStatus(
+      (pageOk ? 'Страница настроек подключилась, но ' : '') +
+        'service worker не запустился (' +
+        reason +
+        '). Нажмите «Обновить» на chrome://extensions, проверьте «Ошибки» на карточке расширения и перезапустите Chrome',
+      'err',
+    );
+    return;
+  }
+
+  let result = await workerTest(settings);
+  if (!result || !result.ok) {
+    await delay(500);
+    result = await workerTest(settings);
+  }
 
   if (result && result.ok) {
     setStatus('Связь с сервером есть', 'ok');
     return;
   }
+
+  console.warn('[ShareTabs] service worker test failed', result, { pageOk, pageError });
 
   const local = STNet.isPrivateHostname(new URL(settings.apiBaseUrl).hostname);
   const hint = local
@@ -144,8 +163,13 @@ async function onTest() {
 
   if (pageOk) {
     setStatus(
-      'Связь из настроек есть, но фоновой части расширения нужен доступ к локальной сети. Перезагрузите расширение на chrome://extensions и повторите' +
-        hint,
+      local
+        ? 'Связь из настроек есть, но фоновой части расширения нужен доступ к локальной сети. Перезагрузите расширение на chrome://extensions и повторите' + hint
+        : 'Страница настроек подключилась, но service worker не ответил' +
+            (result && (result.message || result.error)
+              ? ' (' + (result.message || result.error) + ')'
+              : '') +
+            '. Перезагрузите расширение на chrome://extensions; если не поможет — пришлите ошибку из консоли service worker',
       'warn',
     );
     return;
@@ -156,6 +180,28 @@ async function onTest() {
     (pageError && pageError.message) ||
     'нет ответа';
   setStatus('Ошибка: ' + message + hint, 'err');
+}
+
+function delay(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function workerTest(settings) {
+  return chrome.runtime
+    .sendMessage({ type: 'testConnection', settings })
+    .catch((error) => ({
+      ok: false,
+      error: 'message_failed',
+      message: String((error && error.message) || error),
+    }));
+}
+
+function workerPing() {
+  return chrome.runtime.sendMessage({ type: 'ping' }).catch((error) => ({
+    ok: false,
+    error: 'message_failed',
+    message: String((error && error.message) || error),
+  }));
 }
 
 async function healthFromPage(settings) {

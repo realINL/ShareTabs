@@ -1,6 +1,6 @@
 'use strict';
 
-importScripts(chrome.runtime.getURL('src/lib/net.js'));
+console.info('[ShareTabs] service worker started', chrome.runtime.getManifest().version);
 
 const SETTINGS_KEY = 'settings';
 const FILTERS_KEY = 'filters';
@@ -67,6 +67,8 @@ async function handleMessage(message) {
   }
 
   switch (message.type) {
+    case 'ping':
+      return { ok: true, version: chrome.runtime.getManifest().version };
     case 'getState': {
       const [settings, filters, cache, queue] = await Promise.all([
         getSettings(),
@@ -166,6 +168,53 @@ function cacheKey(site, externalId) {
   return site + ':' + externalId;
 }
 
+function normalizeHost(hostname) {
+  return String(hostname || '')
+    .toLowerCase()
+    .replace(/^\[|\]$/g, '')
+    .replace(/\.$/, '');
+}
+
+function ipv4Octets(host) {
+  const match = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host);
+  if (!match) return null;
+  const octets = match.slice(1).map(Number);
+  if (octets.some((value) => value > 255)) return null;
+  return octets;
+}
+
+function isLoopbackHost(hostname) {
+  const host = normalizeHost(hostname);
+  if (!host) return false;
+  if (host === 'localhost' || host.endsWith('.localhost')) return true;
+  if (host === '::1' || host === '0.0.0.0') return true;
+  const octets = ipv4Octets(host);
+  return Boolean(octets && octets[0] === 127);
+}
+
+function isLocalNetworkHost(hostname) {
+  const host = normalizeHost(hostname);
+  if (!host) return false;
+  if (host.endsWith('.local')) return true;
+  if (host === 'fc00::' || /^f[cd][0-9a-f]{2}:/.test(host)) return true;
+  if (/^fe[89ab][0-9a-f]:/.test(host)) return true;
+
+  const octets = ipv4Octets(host);
+  if (!octets) return false;
+  const [a, b] = octets;
+  if (a === 10) return true;
+  if (a === 172 && b >= 16 && b <= 31) return true;
+  if (a === 192 && b === 168) return true;
+  if (a === 169 && b === 254) return true;
+  if (a === 100 && b >= 64 && b <= 127) return true;
+  return false;
+}
+
+function targetAddressSpaceFor(hostname) {
+  if (isLoopbackHost(hostname)) return null;
+  return isLocalNetworkHost(hostname) ? 'local' : null;
+}
+
 function toKey(item) {
   return cacheKey(item.site, item.externalId || item.external_id);
 }
@@ -190,8 +239,7 @@ async function apiRequest(path, options = {}) {
 
   const base = String(settings.apiBaseUrl).replace(/\/+$/, '');
   const headers = { Authorization: 'Bearer ' + settings.token };
-  const author = options.author || settings.nickname;
-  if (author) headers['X-Author'] = author;
+  if (options.author) headers['X-Author'] = options.author;
   if (options.body !== undefined) headers['Content-Type'] = 'application/json';
 
   const target = new URL(base + '/api' + path);
@@ -200,8 +248,7 @@ async function apiRequest(path, options = {}) {
     headers,
     body: options.body === undefined ? undefined : JSON.stringify(options.body),
   };
-  const addressSpace =
-    typeof STNet !== 'undefined' ? STNet.targetAddressSpaceFor(target.hostname) : null;
+  const addressSpace = targetAddressSpaceFor(target.hostname);
   if (addressSpace) init.targetAddressSpace = addressSpace;
 
   let response;
@@ -328,6 +375,7 @@ async function seen(item) {
     const data = await apiRequest('/listings/seen', {
       method: 'POST',
       settings,
+      author: settings.nickname,
       body: {
         site: item.site,
         external_id: item.externalId,
@@ -371,6 +419,7 @@ async function save(message) {
       {
         method: 'PUT',
         settings,
+        author: settings.nickname,
         body: {
           url: item.url,
           title: item.title || null,
@@ -487,6 +536,7 @@ async function processQueueInner() {
         const data = await apiRequest('/listings/seen', {
           method: 'POST',
           settings,
+          author: settings.nickname,
           body: {
             site: operation.item.site,
             external_id: operation.item.externalId,
@@ -528,6 +578,7 @@ async function flushPut(operation, settings) {
     apiRequest(path, {
       method: 'PUT',
       settings,
+      author: settings.nickname,
       body: {
         url: item.url,
         title: item.title || null,
