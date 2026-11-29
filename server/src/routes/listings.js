@@ -70,7 +70,7 @@ export async function listingRoutes(app, { pool }) {
 
     const params = [];
     const keyTuples = [];
-    const urlTuples = [];
+    const urlConditions = [];
 
     for (const item of items) {
       params.push(item.site, item.externalId);
@@ -82,12 +82,14 @@ export async function listingRoutes(app, { pool }) {
       if (!item.url) continue;
       params.push(item.site, item.url);
       const n = params.length;
-      urlTuples.push(`($${n - 1}, $${n})`);
+      urlConditions.push(
+        `(site = $${n - 1} and url_key = split_part($${n}, '?', 1))`,
+      );
     }
 
     let where = `(site, external_id) in (${keyTuples.join(', ')})`;
-    if (urlTuples.length > 0) {
-      where += ` or (site, url) in (${urlTuples.join(', ')})`;
+    if (urlConditions.length > 0) {
+      where += ' or ' + urlConditions.join(' or ');
     }
 
     const { rows } = await pool.query(
@@ -116,7 +118,8 @@ export async function listingRoutes(app, { pool }) {
 
     const existing = await pool.query(
       `select ${COLUMNS} from listings
-       where site = $1 and (external_id = $2 or url = $3)
+       where site = $1 and (external_id = $2 or url_key = split_part($3, '?', 1))
+       order by updated_at desc
        limit 1`,
       [site, externalId, url],
     );
@@ -160,7 +163,8 @@ export async function listingRoutes(app, { pool }) {
     if (base === null) {
       const existing = await pool.query(
         `select ${COLUMNS} from listings
-         where site = $1 and (external_id = $2 or url = $3)
+         where site = $1 and (external_id = $2 or url_key = split_part($3, '?', 1))
+         order by updated_at desc
          limit 1`,
         [site, externalId, url],
       );

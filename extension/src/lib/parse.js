@@ -1,7 +1,6 @@
 (function (global) {
   'use strict';
 
-  const TRACKING_EXACT = new Set(['yclid', 'fbclid', 'gclid', 'from', 'ref', 'referrer']);
   const AVITO_TAIL = /_(\d{5,})\/?$/;
   const AVITO_ANY = /_(\d{5,})(?:\/|$)/g;
   const AVITO_ITEMS = /\/items\/(\d{5,})(?:\/|$)/;
@@ -59,20 +58,7 @@
 
   function canonicalizeUrl(raw) {
     const url = raw instanceof URL ? new URL(raw.toString()) : new URL(String(raw));
-
-    const params = [];
-    url.searchParams.forEach((value, key) => {
-      const normalized = key.toLowerCase();
-      if (normalized.startsWith('utm_') || TRACKING_EXACT.has(normalized)) return;
-      params.push([key, value]);
-    });
-    params.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
-
-    const search = new URLSearchParams();
-    for (const [key, value] of params) search.append(key, value);
-
-    const query = search.toString();
-    return url.origin + normalizePathname(url.pathname) + (query ? '?' + query : '');
+    return url.origin + normalizePathname(url.pathname);
   }
 
   function parseListingUrl(raw) {

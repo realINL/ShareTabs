@@ -16,6 +16,22 @@
     cian: ['h1[data-name="OfferTitle"]', 'h1'],
   };
 
+  const MAIN_LINK_SELECTORS = {
+    avito: '[data-marker="item-title"], [data-marker="item-image"], [itemprop="url"]',
+    cian: '[data-name="CardComponentLink"], [data-name="CardComponentTitle"]',
+  };
+
+  function anchorScore(anchor, site) {
+    let score = 0;
+    const mainSelector = MAIN_LINK_SELECTORS[site];
+    if (mainSelector && anchor.matches(mainSelector)) score += 6;
+    if (anchor.querySelector('h1, h2, h3') || anchor.closest('h1, h2, h3')) {
+      score += 3;
+    }
+    if ((anchor.textContent || '').trim().length > 8) score += 1;
+    return score;
+  }
+
   function textOf(root, selectors) {
     for (const selector of selectors) {
       const element = root.querySelector(selector);
@@ -35,7 +51,7 @@
   }
 
   function getCards(site) {
-    const found = new Map();
+    const byElement = new Map();
     const anchors = document.querySelectorAll('a[href]');
 
     for (const anchor of anchors) {
@@ -47,9 +63,6 @@
       const element = findContainer(anchor, site);
       if (!element) continue;
 
-      const key = STParse.listingKey(parsed.site, parsed.externalId);
-      if (found.has(key)) continue;
-
       let title = textOf(element, TITLE_SELECTORS[site]);
       if (!title) {
         title = (anchor.getAttribute('title') || anchor.textContent || '')
@@ -57,17 +70,27 @@
           .trim();
       }
 
-      found.set(key, {
-        key,
+      const info = {
+        key: STParse.listingKey(parsed.site, parsed.externalId),
         site: parsed.site,
         externalId: parsed.externalId,
         url: parsed.url,
         title: title.slice(0, 300),
         element,
-      });
+      };
+
+      const score = anchorScore(anchor, site);
+      const existing = byElement.get(element);
+      if (!existing || score > existing.score) {
+        byElement.set(element, { info, score });
+      }
     }
 
-    return [...found.values()];
+    const byKey = new Map();
+    for (const { info } of byElement.values()) {
+      if (!byKey.has(info.key)) byKey.set(info.key, info);
+    }
+    return [...byKey.values()];
   }
 
   function getDetail(site) {

@@ -148,6 +148,57 @@ test('api integration', { skip }, async (t) => {
     assert.equal(seen.json().created, false);
     assert.equal(seen.json().listing.external_id, 'test-url-1');
 
+    const lookupWithQuery = await app.inject({
+      method: 'POST',
+      url: '/api/listings/lookup',
+      headers: auth,
+      payload: {
+        items: [
+          {
+            site: 'avito',
+            external_id: 'test-url-other-2',
+            url: url + '?checkIn=2026-12-26&context=abc',
+          },
+        ],
+      },
+    });
+    assert.equal(lookupWithQuery.statusCode, 200);
+    assert.equal(lookupWithQuery.json().items.length, 1);
+    assert.equal(lookupWithQuery.json().items[0].external_id, 'test-url-1');
+
+    const urlWithQuery = 'https://www.avito.ru/items/test-url-2?checkIn=2026-12-26';
+    const createdWithQuery = await app.inject({
+      method: 'PUT',
+      url: '/api/listings/avito/test-url-2',
+      headers: writeHeaders,
+      payload: {
+        url: urlWithQuery,
+        title: 'URL key',
+        status: 'seen',
+        comment: null,
+        base_updated_at: null,
+      },
+    });
+    assert.equal(createdWithQuery.statusCode, 200);
+
+    const lookupWithoutQuery = await app.inject({
+      method: 'POST',
+      url: '/api/listings/lookup',
+      headers: auth,
+      payload: {
+        items: [
+          {
+            site: 'avito',
+            external_id: 'test-url-other-3',
+            url: 'https://www.avito.ru/items/test-url-2',
+          },
+        ],
+      },
+    });
+    assert.equal(lookupWithoutQuery.statusCode, 200);
+    assert.equal(lookupWithoutQuery.json().items.length, 1);
+    assert.equal(lookupWithoutQuery.json().items[0].external_id, 'test-url-2');
+
     const conflict = await app.inject({
       method: 'PUT',
       url: '/api/listings/avito/test-url-other',

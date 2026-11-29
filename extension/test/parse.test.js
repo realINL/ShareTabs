@@ -34,12 +34,23 @@ test('parseCianId takes the trailing numeric segment', () => {
   assert.equal(P.parseCianId('/rent/flat/moskva/'), null);
 });
 
-test('canonicalizeUrl strips tracking, sorts params and trailing slash', () => {
+test('canonicalizeUrl drops query, hash and trailing slash', () => {
   assert.equal(
     P.canonicalizeUrl(
       'https://www.avito.ru/moskva/item_12345/?utm_source=x&b=2&a=1&yclid=9#frag',
     ),
-    'https://www.avito.ru/moskva/item_12345?a=1&b=2',
+    'https://www.avito.ru/moskva/item_12345',
+  );
+});
+
+test('parses avito daily-rental url with context query', () => {
+  const url =
+    'https://www.avito.ru/dzerzhinskiy/doma_dachi_kottedzhi/9-k._kottedzh_500_m_8405906136?checkIn=2026-12-26&checkOut=2026-12-27&context=abc';
+  const parsed = P.parseListingUrl(url);
+  assert.equal(parsed.externalId, '8405906136');
+  assert.equal(
+    parsed.url,
+    'https://www.avito.ru/dzerzhinskiy/doma_dachi_kottedzhi/9-k._kottedzh_500_m_8405906136',
   );
 });
 

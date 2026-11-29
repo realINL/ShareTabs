@@ -295,6 +295,14 @@ async function apiRequest(path, options = {}) {
   return data;
 }
 
+function preferListing(current, candidate) {
+  if (!current) return candidate;
+  if (!candidate) return current;
+  return new Date(candidate.updated_at) > new Date(current.updated_at)
+    ? candidate
+    : current;
+}
+
 function chunk(array, size) {
   const result = [];
   for (let i = 0; i < array.length; i += size) result.push(array.slice(i, i + size));
@@ -345,7 +353,8 @@ async function lookup(keys) {
       for (const listing of data.items || []) {
         foundByKey.set(cacheKey(listing.site, listing.external_id), listing);
         if (listing.url) {
-          foundByUrl.set(cacheKey(listing.site, listing.url), listing);
+          const urlKey = cacheKey(listing.site, listing.url);
+          foundByUrl.set(urlKey, preferListing(foundByUrl.get(urlKey), listing));
         }
       }
 
